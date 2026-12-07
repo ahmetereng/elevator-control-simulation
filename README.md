@@ -9,6 +9,8 @@ every floor shows where each car is. The dispatching algorithm can be switched w
 simulation runs, the algorithms can be compared on the same traffic, and a fire alarm sends every
 car to the lobby.
 
+**Try it online:** <https://elevator-control-simulation.onrender.com>
+
 ![Web interface](docs/images/web-ui.png)
 
 | Pattern  | Used for |
@@ -56,7 +58,9 @@ java -cp out:src/main/resources com.elevatorsim.Main
 
 The `Dockerfile` builds the jar (running the tests) and starts it with `--online`. Any host that
 runs Docker images can use it; we use the free plan of [Render](https://render.com), which sets
-`PORT` and gives the site an `onrender.com` address. Each browser gets its own building, kept
+`PORT`: <https://elevator-control-simulation.onrender.com>. Every push to `main` deploys again.
+An uptime monitor opens the site every 5 minutes so the free instance does not go to sleep.
+Each browser gets its own building, kept
 with a cookie, so several people can use the site at the same time. Buildings live in memory
 only: the server keeps the last 50 and starts them all again when it restarts.
 
