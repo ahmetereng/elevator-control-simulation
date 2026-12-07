@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Elevator Control Simulation</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Icons used across the page. -->
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.5v9a.5.5 0 0 0 .77.42l7-4.5a.5.5 0 0 0 0-.84l-7-4.5A.5.5 0 0 0 5 3.5Z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 16 16"><rect x="4" y="3" width="3" height="10" rx="1" fill="currentColor"/><rect x="9" y="3" width="3" height="10" rx="1" fill="currentColor"/></symbol>
+    <symbol id="i-step" viewBox="0 0 16 16"><path d="M4 3.8v8.4a.5.5 0 0 0 .78.41l6-4.2a.5.5 0 0 0 0-.82l-6-4.2A.5.5 0 0 0 4 3.8Z" fill="currentColor"/><rect x="11.5" y="3" width="1.6" height="10" rx=".8" fill="currentColor"/></symbol>
+    <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 4.5 3.5 10h9z" fill="currentColor"/></symbol>
+    <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 11.5 3.5 6h9z" fill="currentColor"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 16 16"><path d="M5 2.5v10M5 12.5 2.5 10M5 12.5 7.5 10M11 13.5v-10M11 3.5 8.5 6M11 3.5 13.5 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 16 16"><path d="M8.2 1.5c.4 2.2-.9 3.4-2 4.6C5.1 7.3 4 8.5 4 10.3A4 4 0 0 0 8 14.5a4 4 0 0 0 4-4.1c0-1.6-.8-2.8-1.6-3.6-.1 1-.6 1.8-1.4 2.2.4-2.9-.2-5.6-.8-7.5Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-building" viewBox="0 0 16 16"><rect x="3" y="1.75" width="10" height="12.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 5h1M9 5h1M6 8h1M9 8h1M7 14.25v-2.5h2v2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 16 16"><path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.78M2.75 2.5v2.75H5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-person" viewBox="0 0 16 16"><circle cx="8" cy="4.25" r="2.25" fill="currentColor"/><path d="M4 14v-3.5A3 3 0 0 1 7 7.5h2a3 3 0 0 1 3 3V14z" fill="currentColor"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 16 16"><path d="M3 8h9.5M9 4.5 12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#simulation" aria-label="Elevator Control Simulation, home">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="7" fill="currentColor"/>
+          <rect x="7" y="9" width="6" height="12" rx="1.25" fill="#fff"/>
+          <rect x="15" y="9" width="6" height="12" rx="1.25" fill="#fff" opacity=".55"/>
+          <path d="M10 4.5 12 7H8zM18 7l2-2.5h-4z" fill="#fff"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name">Elevator Control</span>
+          <span class="brand-sub">CSE351 · Design Patterns</span>
+        </span>
+      </a>
+
+      <nav class="tabs" aria-label="Views">
+        <a class="tab" href="#simulation" data-view="simulation">Simulation</a>
+        <a class="tab" href="#compare" data-view="compare">Compare</a>
+        <a class="tab" href="#patterns" data-view="patterns">Patterns</a>
+      </nav>
+
+      <div class="nav-status">
+        <span class="tick" title="Simulation time. In one tick a car travels one floor.">
+          <span class="tick-label">Tick</span>
+          <span id="tick" class="tick-value">0</span>
+        </span>
+        <span id="run-state" class="status" data-tone="idle"><i></i><span>Idle</span></span>
+      </div>
+    </div>
+  </header>
+
+  <div id="fire-banner" class="fire-banner" hidden role="alert">
+    <div class="fire-inner">
+      <svg class="icon"><use href="#i-flame"/></svg>
+      <span><strong>Fire alarm.</strong> Every car is recalled to the lobby and evacuated. New calls are disabled until the alarm is cleared.</span>
+      <button id="fire-clear" class="btn btn-sm btn-fire-solid" type="button">Clear alarm</button>
+    </div>
+  </div>
+
+  <main class="page">
+
+    <!-- ============================================================ Simulation -->
+    <section id="view-simulation" class="view" data-view="simulation" aria-label="Simulation">
+      <div class="toolbar" role="toolbar" aria-label="Simulation controls">
+        <div class="tool-group">
+          <button id="play" class="btn btn-primary btn-play" type="button" title="Play or pause (Space)">
+            <svg class="icon"><use id="play-icon" href="#i-play"/></svg><span id="play-label">Play</span>
+          </button>
+          <button id="step" class="btn" type="button" title="Advance one tick (→)">
+            <svg class="icon"><use href="#i-step"/></svg>Step
+          </button>
+          <div class="segmented" id="speed" role="radiogroup" aria-label="Speed in ticks per second">
+            <button type="button" role="radio" data-speed="1" aria-checked="false">1×</button>
+            <button type="button" role="radio" data-speed="2" aria-checked="true">2×</button>
+            <button type="button" role="radio" data-speed="4" aria-checked="false">4×</button>
+            <button type="button" role="radio" data-speed="8" aria-checked="false">8×</button>
+          </div>
+        </div>
+
+        <div class="tool-group tool-strategy" data-spot="strategy">
+          <span class="tool-label"><i class="pdot strategy"></i>Dispatch</span>
+          <div class="segmented" id="strategy" role="radiogroup" aria-label="Dispatch strategy"></div>
+        </div>
+
+        <div class="tool-group tool-end">
+          <button id="fire" class="btn btn-fire" type="button" title="Recall every car to the lobby">
+            <svg class="icon"><use href="#i-flame"/></svg><span id="fire-label">Fire alarm</span>
+          </button>
+          <div class="popover-anchor">
+            <button id="settings-toggle" class="btn" type="button" aria-expanded="false" aria-controls="settings">
+              <svg class="icon"><use href="#i-building"/></svg>Building
+            </button>
+            <div id="settings" class="popover settings" hidden>
+              <p class="popover-title">New building</p>
+              <div class="field-row">
+                <label class="field"><span>Floors</span><input id="cfg-floors" class="input" type="number" min="2" max="40" value="10"></label>
+                <label class="field"><span>Cars</span><input id="cfg-elevators" class="input" type="number" min="1" max="8" value="3"></label>
+                <label class="field"><span>Capacity</span><input id="cfg-capacity" class="input" type="number" min="1" max="30" value="8"></label>
+              </div>
+              <button id="cfg-apply" class="btn btn-primary btn-block" type="button">Build</button>
+              <p class="note">Starts again with an empty building. The dispatch strategy is kept.</p>
+            </div>
+          </div>
+          <button id="reset" class="btn btn-icon" type="button" title="Reset: empty building, all cars at the lobby" aria-label="Reset">
+            <svg class="icon"><use href="#i-reset"/></svg>
+          </button>
+        </div>
+      </div>
+      <p id="strategy-description" class="strategy-description"></p>
+
+      <div id="kpis" class="kpis card" data-spot="observer" aria-label="Statistics"></div>
+
+      <div class="sim-grid">
+        <section class="card building-card" aria-labelledby="building-title" data-spot="state mediator">
+          <header class="card-head">
+            <div class="card-title">
+              <h2 id="building-title">Building</h2>
+              <span id="building-meta" class="meta"></span>
+            </div>
+            <ul class="legend" aria-label="Car states">
+              <li><i class="swatch idle"></i>Idle</li>
+              <li><i class="swatch moving"></i>Moving</li>
+              <li><i class="swatch open"></i>Doors open</li>
+              <li><i class="swatch emergency"></i>Emergency</li>
+            </ul>
+          </header>
+          <div class="building-scroll">
+            <div id="building" class="building"></div>
+          </div>
+          <footer class="card-foot">
+            Press <kbd class="key-glyph">↑</kbd> or <kbd class="key-glyph">↓</kbd> next to a floor, then choose where to go.
+            The letter on a lit button is the car the controller sent.
+          </footer>
+        </section>
+
+        <div class="side">
+          <section class="card" aria-labelledby="call-title" data-spot="mediator">
+            <header class="card-head">
+              <div class="card-title"><h2 id="call-title">New passengers</h2></div>
+              <div class="segmented segmented-sm" id="call-mode" role="tablist" aria-label="Passenger input">
+                <button type="button" role="tab" data-mode="ride" aria-selected="true">One ride</button>
+                <button type="button" role="tab" data-mode="traffic" aria-selected="false">Traffic</button>
+              </div>
+            </header>
+            <form id="call-form" class="card-body call-form" data-mode="ride">
+              <label class="field"><span>From</span><select id="call-from" class="input select"></select></label>
+              <button id="swap" class="btn btn-icon swap" type="button" title="Swap floors" aria-label="Swap floors">
+                <svg class="icon"><use href="#i-swap"/></svg>
+              </button>
+              <label class="field"><span>To</span><select id="call-to" class="input select"></select></label>
+              <button id="call-submit" class="btn btn-primary call-submit" type="submit">Call</button>
+            </form>
+            <form id="traffic-form" class="card-body traffic-form" data-mode="traffic" hidden>
+              <div class="field field-wide">
+                <span>Pattern</span>
+                <div class="segmented segmented-fill" id="traffic-pattern" role="radiogroup" aria-label="Traffic pattern">
+                  <button type="button" role="radio" data-value="mixed" aria-checked="true">Mixed</button>
+                  <button type="button" role="radio" data-value="morning" aria-checked="false">Morning rush</button>
+                  <button type="button" role="radio" data-value="evening" aria-checked="false">Evening rush</button>
+                </div>
+              </div>
+              <label class="field"><span>Passengers</span><input id="traffic-count" class="input" type="number" min="1" max="500" value="20"></label>
+              <label class="field"><span>Seed</span><input id="traffic-seed" class="input" type="number" min="0" placeholder="Random"></label>
+              <button class="btn btn-primary traffic-submit" type="submit">Add traffic</button>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="cars-title" data-spot="state">
+            <header class="card-head">
+              <div class="card-title"><h2 id="cars-title">Cars</h2><span class="pattern-chip"><i class="pdot state"></i>State</span></div>
+            </header>
+            <div id="cars" class="cars"></div>
+          </section>
+
+          <section class="card activity-card" aria-labelledby="log-title" data-spot="observer">
+            <header class="card-head">
+              <div class="card-title"><h2 id="log-title">Activity</h2><span class="pattern-chip"><i class="pdot observer"></i>Observer</span></div>
+              <label class="switch" title="Also show every floor passed and every door movement">
+                <input id="verbose" type="checkbox"><span class="switch-track"><span class="switch-thumb"></span></span>All events
+              </label>
+            </header>
+            <ol id="events" class="events" aria-live="off"></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Compare -->
+    <section id="view-compare" class="view" data-view="compare" hidden aria-labelledby="compare-title">
+      <header class="page-head">
+        <p class="eyebrow"><i class="pdot strategy"></i>Strategy pattern</p>
+        <h1 id="compare-title">Compare dispatch strategies</h1>
+        <p class="lede">The same passengers ride with every algorithm in fresh copies of the current building.
+          Averaging over many seeds removes luck. The live simulation is not touched.</p>
+      </header>
+
+      <div class="compare-layout">
+        <form id="compare-form" class="card compare-form">
+          <div class="card-body stack">
+            <div class="field">
+              <span>Traffic</span>
+              <div class="segmented segmented-fill" id="cmp-pattern" role="radiogroup" aria-label="Traffic pattern">
+                <button type="button" role="radio" data-value="mixed" aria-checked="false">Mixed</button>
+                <button type="button" role="radio" data-value="morning" aria-checked="false">Morning</button>
+                <button type="button" role="radio" data-value="evening" aria-checked="true">Evening</button>
+              </div>
+            </div>
+            <label class="field"><span>Passengers per run</span><input id="cmp-count" class="input" type="number" min="1" max="500" value="40"></label>
+            <div class="field-row">
+              <label class="field"><span>First seed</span><input id="cmp-seed" class="input" type="number" min="0" value="1"></label>
+              <label class="field"><span>Runs</span><input id="cmp-runs" class="input" type="number" min="1" max="200" value="50"></label>
+            </div>
+            <button id="cmp-run" class="btn btn-primary btn-block" type="submit">Run comparison</button>
+            <p id="cmp-building" class="note"></p>
+          </div>
+        </form>
+
+        <div id="compare-result" class="compare-result" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ Patterns -->
+    <section id="view-patterns" class="view" data-view="patterns" hidden aria-labelledby="patterns-title">
+      <header class="page-head">
+        <p class="eyebrow">How it is built</p>
+        <h1 id="patterns-title">Four patterns, one building</h1>
+        <p class="lede">Each pattern solves one problem of the elevator system. The panels below read the running
+          simulation, so they change while it plays.</p>
+      </header>
+
+      <ol class="flow" aria-label="What happens when someone calls a car">
+        <li style="--c: var(--observer)"><span class="flow-n">1</span><span><b>Hall button</b> a passenger calls a car</span></li>
+        <li style="--c: var(--mediator)"><span class="flow-n">2</span><span><b>Mediator</b> the controller takes the call</span></li>
+        <li style="--c: var(--strategy)"><span class="flow-n">3</span><span><b>Strategy</b> picks the best car</span></li>
+        <li style="--c: var(--state)"><span class="flow-n">4</span><span><b>State</b> the car moves and opens its doors</span></li>
+        <li style="--c: var(--observer)"><span class="flow-n">5</span><span><b>Observer</b> displays and statistics update</span></li>
+      </ol>
+
+      <div id="pattern-cards" class="patterns"></div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <span>The simulation runs in Java; this page sends actions to it and draws its state.</span>
+    <span class="shortcuts"><kbd>Space</kbd> play / pause <kbd>→</kbd> one tick <kbd>Esc</kbd> close</span>
+  </footer>
+
+  <div id="picker" class="popover picker" hidden role="dialog" aria-labelledby="picker-title"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
