@@ -20,8 +20,9 @@ car to the lobby.
 | Strategy | swappable dispatching algorithms: `nearest`, `least-busy`, `direction-aware` |
 | Observer | floor displays, statistics and the web page's activity list react to car events |
 
-The design (pattern explanations, trade-offs, mapping table, UML) is in
-[docs/DESIGN.md](docs/DESIGN.md).
+The classes, the main flows and the rules the code follows are described in
+[docs/DEVELOPMENT_NOTES.md](docs/DEVELOPMENT_NOTES.md). The design report (pattern discussion,
+trade-offs, mapping table, UML) is a separate document.
 
 ## Requirements
 
@@ -123,7 +124,7 @@ src/main/java/com/elevatorsim/
   web/             WebServer, SimulationSession, WebEventFeed, Json
 src/main/resources/web/   index.html, style.css, app.js (no external libraries)
 src/test/java/            129 JUnit 5 tests
-docs/                     DESIGN.md, screenshots
+docs/                     DEVELOPMENT_NOTES.md, screenshots
 Dockerfile                builds and runs the online version
 ```
 
@@ -136,4 +137,5 @@ displays and statistics (`ObserverTest`), 72 full simulations where every passen
 
 ## AI tool usage
 
-See section 9 of [docs/DESIGN.md](docs/DESIGN.md#9-ai-tool-usage).
+The AI tools we used and what we used them for are stated in the design report, as the course
+requires.
