@@ -12,9 +12,13 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import static com.elevatorsim.web.Json.object;
@@ -22,7 +26,9 @@ import static com.elevatorsim.web.Json.object;
 /**
  * Serves the single-page web interface and a small JSON API on top of a {@link SimulationSession}.
  * Uses the HTTP server that ships with the JDK, so no extra dependencies are needed.
- * It listens on the loopback address only, so the simulation is not exposed to the network.
+ * <p>
+ * Every browser gets its own building: the first API call creates a session and sets a cookie
+ * that points to it, so people using the online version do not disturb each other.
  *
  * <pre>
  * GET  /api/state                               current state
@@ -47,12 +53,28 @@ public final class WebServer {
             "svg", "image/svg+xml",
             "ico", "image/x-icon");
 
-    private final HttpServer server;
-    private final SimulationSession session;
+    private static final String COOKIE = "sim";
+    /** Buildings kept in memory; when more visitors come, the one unused for longest is dropped. */
+    private static final int MAX_VISITORS = 50;
 
-    public WebServer(SimulationSession session, int port) throws IOException {
-        this.session = Objects.requireNonNull(session, "session");
-        this.server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
+    private final HttpServer server;
+    private final Supplier<SimulationSession> newSession;
+    private final Map<String, SimulationSession> visitors = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, SimulationSession> eldest) {
+            return size() > MAX_VISITORS;
+        }
+    };
+
+    /** Listens on the loopback address only, so the simulation is not exposed to the network. */
+    public WebServer(Supplier<SimulationSession> newSession, int port) throws IOException {
+        this(newSession, new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
+    }
+
+    /** Listens on the given address; {@code Main} uses this when the program runs online. */
+    public WebServer(Supplier<SimulationSession> newSession, InetSocketAddress address) throws IOException {
+        this.newSession = Objects.requireNonNull(newSession, "newSession");
+        this.server = HttpServer.create(address, 0);
         server.createContext("/api/", this::handleApi);
         server.createContext("/", this::handleStatic);
         server.setExecutor(null);   // one request at a time: simple and safe for a simulation
@@ -81,7 +103,7 @@ public final class WebServer {
             Map<String, String> params = new HashMap<>(Json.parseForm(exchange.getRequestURI().getRawQuery()));
             params.putAll(Json.parseForm(readBody(exchange)));
             try {
-                Object response = route(route, params);
+                Object response = route(sessionFor(exchange), route, params);
                 send(exchange, 200, "application/json; charset=utf-8", Json.write(response));
             } catch (NotFound e) {
                 send(exchange, 404, "application/json; charset=utf-8", Json.write(object("error", "Unknown endpoint " + route)));
@@ -96,17 +118,42 @@ public final class WebServer {
         }
     }
 
-    private Object route(String route, Map<String, String> params) {
+    /** The visitor's building, found by cookie; a new visitor gets a new building and a cookie. */
+    private SimulationSession sessionFor(HttpExchange exchange) {
+        String id = cookie(exchange);
+        SimulationSession session = id == null ? null : visitors.get(id);
+        if (session == null) {
+            id = UUID.randomUUID().toString();
+            session = newSession.get();
+            visitors.put(id, session);
+            exchange.getResponseHeaders().add("Set-Cookie", COOKIE + "=" + id + "; Path=/; HttpOnly; SameSite=Lax");
+        }
+        return session;
+    }
+
+    private static String cookie(HttpExchange exchange) {
+        for (String header : exchange.getRequestHeaders().getOrDefault("Cookie", List.of())) {
+            for (String part : header.split(";")) {
+                String[] pair = part.trim().split("=", 2);
+                if (pair.length == 2 && pair[0].equals(COOKIE)) {
+                    return pair[1];
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Object route(SimulationSession session, String route, Map<String, String> params) {
         return switch (route) {
             case "GET /api/state" -> session.state();
-            case "POST /api/request" -> withState(session.requestRide(intParam(params, "from"), intParam(params, "to")));
+            case "POST /api/request" -> withState(session, session.requestRide(intParam(params, "from"), intParam(params, "to")));
             case "POST /api/step" -> {
                 session.step(params.containsKey("ticks") ? intParam(params, "ticks") : 1);
-                yield withState(null);
+                yield withState(session, null);
             }
-            case "POST /api/strategy" -> withState(session.setStrategy(required(params, "name")));
-            case "POST /api/fire" -> withState(session.setFireAlarm(Boolean.parseBoolean(required(params, "active"))));
-            case "POST /api/random" -> withState(session.scheduleRandom(
+            case "POST /api/strategy" -> withState(session, session.setStrategy(required(params, "name")));
+            case "POST /api/fire" -> withState(session, session.setFireAlarm(Boolean.parseBoolean(required(params, "active"))));
+            case "POST /api/random" -> withState(session, session.scheduleRandom(
                     pattern(params), intParam(params, "count"),
                     params.getOrDefault("seed", "").isBlank() ? null : (long) intParam(params, "seed")));
             case "POST /api/reset" -> {
@@ -116,7 +163,7 @@ public final class WebServer {
                         params.containsKey("elevators") ? intParam(params, "elevators") : current.elevators(),
                         params.containsKey("capacity") ? intParam(params, "capacity") : current.capacity(),
                         current.doorOpenTicks());
-                yield withState(session.reset(next));
+                yield withState(session, session.reset(next));
             }
             case "GET /api/compare" -> session.compare(pattern(params),
                     params.containsKey("count") ? intParam(params, "count") : 40,
@@ -126,7 +173,7 @@ public final class WebServer {
         };
     }
 
-    private Map<String, Object> withState(String message) {
+    private static Map<String, Object> withState(SimulationSession session, String message) {
         return object("message", message, "state", session.state());
     }
 
@@ -159,7 +206,9 @@ public final class WebServer {
 
     private void handleStatic(HttpExchange exchange) throws IOException {
         try {
-            if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+            String method = exchange.getRequestMethod();
+            // HEAD is what uptime monitors usually send to check that the site is up.
+            if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
                 send(exchange, 405, "text/plain; charset=utf-8", "Method not allowed");
                 return;
             }
@@ -200,7 +249,11 @@ public final class WebServer {
         exchange.getResponseHeaders().set("Content-Type", contentType);
         exchange.getResponseHeaders().set("Cache-Control", "no-store");
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
-        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
+        if (body.length == 0 || "HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(status, -1);   // headers only
+            return;
+        }
+        exchange.sendResponseHeaders(status, body.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(body);
         }

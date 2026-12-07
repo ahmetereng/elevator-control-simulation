@@ -7,6 +7,8 @@ import com.elevatorsim.web.WebServer;
 
 import java.io.IOException;
 import java.net.BindException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Locale;
 
@@ -14,10 +16,13 @@ import java.util.Locale;
  * Entry point. Starts the web interface on http://localhost:8080 and opens the browser.
  *
  * <pre>
- * java -jar target/elevator-sim.jar [--port N] [--no-browser]
+ * java -jar target/elevator-sim.jar [--port N] [--no-browser] [--online]
  * </pre>
  *
  * The building (floors, cars, capacity) and the dispatch strategy are chosen in the page.
+ * {@code --online} is used by the {@code Dockerfile}: the program listens on every network
+ * interface, takes its port from the {@code PORT} variable that hosts such as Render set, and
+ * opens no browser.
  */
 public final class Main {
 
@@ -29,23 +34,35 @@ public final class Main {
     public static void main(String[] args) throws IOException {
         int port = DEFAULT_PORT;
         boolean openBrowser = true;
+        boolean online = false;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--port" -> port = parsePort(args, ++i);
                 case "--no-browser" -> openBrowser = false;
+                case "--online" -> online = true;
                 default -> {
                     System.err.println("Unknown option " + args[i]);
-                    System.err.println("Usage: java -jar target/elevator-sim.jar [--port N] [--no-browser]");
+                    System.err.println("Usage: java -jar target/elevator-sim.jar [--port N] [--no-browser] [--online]");
                     System.exit(2);
                 }
             }
         }
 
-        SimulationSession session = new SimulationSession(BuildingConfig.defaults(), new DirectionAwareStrategy());
+        InetSocketAddress address;
+        if (online) {
+            String hostedPort = System.getenv("PORT");
+            if (hostedPort != null && !hostedPort.isBlank()) {
+                port = Integer.parseInt(hostedPort.trim());
+            }
+            address = new InetSocketAddress(port);   // every network interface
+        } else {
+            address = new InetSocketAddress(InetAddress.getLoopbackAddress(), port);
+        }
+
         WebServer server;
         try {
-            server = new WebServer(session, port);
+            server = new WebServer(Main::newSession, address);
         } catch (BindException e) {
             System.err.println("Port " + port + " is already in use. Try --port " + (port + 1));
             System.exit(1);
@@ -53,6 +70,10 @@ public final class Main {
         }
         server.start();
 
+        if (online) {
+            System.out.println("Elevator Control Simulation is online on port " + server.port());
+            return;
+        }
         String url = "http://localhost:" + server.port();
         System.out.println("Elevator Control Simulation is running at " + url);
         System.out.println("Press Ctrl+C to stop.");
@@ -60,6 +81,11 @@ public final class Main {
             openInBrowser(url);
         }
         // The HTTP server thread keeps the program running until Ctrl+C.
+    }
+
+    /** Every visitor of the page gets a building of their own with the default settings. */
+    private static SimulationSession newSession() {
+        return new SimulationSession(BuildingConfig.defaults(), new DirectionAwareStrategy());
     }
 
     private static int parsePort(String[] args, int index) {

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,7 +29,7 @@ class WebServerTest {
     @BeforeEach
     void start() throws IOException {
         session = new SimulationSession(BuildingConfig.defaults(), new DirectionAwareStrategy());
-        server = new WebServer(session, 0);   // any free port
+        server = new WebServer(() -> session, 0);   // any free port; every visitor gets this building
         server.start();
         base = "http://127.0.0.1:" + server.port();
         client = HttpClient.newHttpClient();
@@ -163,6 +164,42 @@ class WebServerTest {
         assertTrue(body.contains("\"bestWait\":"));
         assertTrue(body.contains("seeds 3-4"));
         assertEquals(0, session.simulation().getCurrentTick());
+    }
+
+    @Test
+    void everyBrowserGetsItsOwnBuilding() throws Exception {
+        WebServer online = new WebServer(
+                () -> new SimulationSession(BuildingConfig.defaults(), new DirectionAwareStrategy()), 0);
+        online.start();
+        try {
+            String url = "http://127.0.0.1:" + online.port();
+            HttpClient first = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+            HttpClient second = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+
+            first.send(HttpRequest.newBuilder(URI.create(url + "/api/step"))
+                            .header("Content-Type", "application/x-www-form-urlencoded")
+                            .POST(HttpRequest.BodyPublishers.ofString("ticks=5")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertTrue(stateOf(first, url).contains("\"tick\":5"), "the cookie brings the first browser back to its building");
+            assertTrue(stateOf(second, url).contains("\"tick\":0"), "the second browser has a building of its own");
+        } finally {
+            online.stop();
+        }
+    }
+
+    @Test
+    void headRequestsFromUptimeMonitorsAreAnswered() throws Exception {
+        HttpResponse<String> response = client.send(HttpRequest.newBuilder(URI.create(base + "/"))
+                .method("HEAD", HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, response.statusCode());
+        assertEquals("", response.body());
+    }
+
+    private static String stateOf(HttpClient browser, String url) throws IOException, InterruptedException {
+        return browser.send(HttpRequest.newBuilder(URI.create(url + "/api/state")).GET().build(),
+                HttpResponse.BodyHandlers.ofString()).body();
     }
 
     private static void assertError(HttpResponse<String> response, String expectedText) {

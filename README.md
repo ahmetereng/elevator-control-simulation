@@ -41,6 +41,7 @@ second command starts the simulation and opens <http://localhost:8080>. Stop it 
 |--------|---------|
 | `--port N` | use another port (default 8080), e.g. when 8080 is taken |
 | `--no-browser` | do not open the browser automatically |
+| `--online` | run as a public website: listen on every network interface, take the port from the `PORT` variable, open no browser |
 
 Only the tests: `mvn test`
 
@@ -50,6 +51,14 @@ Without Maven (macOS/Linux):
 javac -d out $(find src/main/java -name "*.java")
 java -cp out:src/main/resources com.elevatorsim.Main
 ```
+
+## Online version
+
+The `Dockerfile` builds the jar (running the tests) and starts it with `--online`. Any host that
+runs Docker images can use it; we use the free plan of [Render](https://render.com), which sets
+`PORT` and gives the site an `onrender.com` address. Each browser gets its own building, kept
+with a cookie, so several people can use the site at the same time. Buildings live in memory
+only: the server keeps the last 50 and starts them all again when it restarts.
 
 ## Using the web page
 
@@ -82,6 +91,7 @@ simulation. **Show in simulation** highlights where each pattern acts.
 ## HTTP API
 
 The page talks to the Java program through this API (form-encoded POST bodies, JSON answers).
+The first call sets a `sim` cookie; later calls with that cookie work on the same building.
 
 | Method and path | Parameters | Effect |
 |-----------------|------------|--------|
@@ -108,13 +118,14 @@ src/main/java/com/elevatorsim/
   simulation/      Simulation (tick loop), ScenarioGenerator, StrategyComparison
   web/             WebServer, SimulationSession, WebEventFeed, Json
 src/main/resources/web/   index.html, style.css, app.js (no external libraries)
-src/test/java/            127 JUnit 5 tests
+src/test/java/            129 JUnit 5 tests
 docs/                     DESIGN.md, screenshots
+Dockerfile                builds and runs the online version
 ```
 
 ## Tests
 
-`mvn test` runs 127 JUnit 5 tests: state transitions and timing (`ElevatorStateTest`), the
+`mvn test` runs 129 JUnit 5 tests: state transitions and timing (`ElevatorStateTest`), the
 controller rules (`ElevatorControllerTest`), each algorithm's choice (`DispatchStrategyTest`),
 displays and statistics (`ObserverTest`), 72 full simulations where every passenger must arrive
 (`SimulationTest`), and the HTTP API (`WebServerTest`, `WebEventFeedTest`, `JsonTest`).
